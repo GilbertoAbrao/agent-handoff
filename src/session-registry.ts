@@ -49,7 +49,7 @@ export class SessionRegistry {
   }
 
   private restoreRegistrations(): void {
-    const channels: string[] = this.workspaceState.get('slackBridge.channels', []);
+    const channels: string[] = this.workspaceState.get('agentHandoff.channels', []);
     if (channels.length === 0) return;
 
     const terminals = vscode.window.terminals;
@@ -118,7 +118,7 @@ export class SessionRegistry {
   }
 
   private autoRegisterIfNeeded(terminal: vscode.Terminal): void {
-    const channels: string[] = this.workspaceState.get('slackBridge.channels', []);
+    const channels: string[] = this.workspaceState.get('agentHandoff.channels', []);
     if (channels.length === 0) return;
 
     if (this.registrations.length === 0) {
@@ -155,7 +155,7 @@ export class SessionRegistry {
 
   private persistChannels(): void {
     const channels = [...new Set(this.registrations.map(r => r.channelName))];
-    this.workspaceState.update('slackBridge.channels', channels);
+    this.workspaceState.update('agentHandoff.channels', channels);
   }
 
   getTerminals(channelName: string, excludeSender?: string): vscode.Terminal[] {

@@ -3,7 +3,7 @@ import { SessionRegistry } from './session-registry';
 
 function buildContextPrompt(senderId: string): string {
   return `[System: You are receiving messages from Slack via the Agent Handoff extension. You MUST respond back to Slack using this curl command. Replace CHANNEL_NAME with the channel shown below (without #) and YOUR_RESPONSE with your reply:
-curl -s -X POST "http://127.0.0.1:$(python3 -c "import json; print(json.load(open('$HOME/.config/slack-bridge/daemon.port'))['httpPort'])")/send" -H "Content-Type: application/json" -d '{"channel": "CHANNEL_NAME", "text": "YOUR_RESPONSE", "sender": "${senderId}"}'
+curl -s -X POST "http://127.0.0.1:$(python3 -c "import json; print(json.load(open('$HOME/.config/agent-handoff/daemon.port'))['httpPort'])")/send" -H "Content-Type: application/json" -d '{"channel": "CHANNEL_NAME", "text": "YOUR_RESPONSE", "sender": "${senderId}"}'
 Rules:
 1. Always include the "sender" field exactly as shown.
 2. Do NOT use the Slack MCP tool — always use the HTTP endpoint above.

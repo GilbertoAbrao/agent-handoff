@@ -6,9 +6,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 
-const PORT_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.port');
-const LOCK_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.lock');
-const LOG_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.log');
+const PORT_FILE = path.join(os.homedir(), '.config', 'agent-handoff', 'daemon.port');
+const LOCK_FILE = path.join(os.homedir(), '.config', 'agent-handoff', 'daemon.lock');
+const LOG_FILE = path.join(os.homedir(), '.config', 'agent-handoff', 'daemon.log');
 const PORT_DIR = path.dirname(PORT_FILE);
 
 function log(msg: string): void {

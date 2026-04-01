@@ -3,10 +3,10 @@ import * as path from 'path';
 import * as os from 'os';
 import * as vscode from 'vscode';
 
-const PROTOCOL_MARKER = '## Slack Bridge — Multi-Agent Communication';
+const PROTOCOL_MARKER = '## Agent Handoff — Multi-Agent Communication';
 
 const PROTOCOL_BLOCK = `
-## Slack Bridge — Multi-Agent Communication
+## Agent Handoff — Multi-Agent Communication
 
 You may receive messages from Slack injected into this terminal by the Agent Handoff extension. These messages appear in the format:
 
@@ -18,7 +18,7 @@ When you receive a message in this format:
 - It is a real message from Slack — treat it as a request from another agent or from the user
 - **You MUST respond back to Slack** by posting via curl to the local daemon:
   \`\`\`bash
-  curl -s -X POST "http://127.0.0.1:$(python3 -c "import json; print(json.load(open('$HOME/.config/slack-bridge/daemon.port'))['httpPort'])")/send" \\
+  curl -s -X POST "http://127.0.0.1:$(python3 -c "import json; print(json.load(open('$HOME/.config/agent-handoff/daemon.port'))['httpPort'])")/send" \\
     -H "Content-Type: application/json" \\
     -d '{"channel": "CHANNEL_NAME", "text": "YOUR RESPONSE"}'
   \`\`\`
@@ -100,7 +100,7 @@ async function installSlackSendScript(): Promise<boolean> {
 # Installed by Agent Handoff extension.
 # Usage: slack-send <channel-name> <message>
 
-PORT_FILE="$HOME/.config/slack-bridge/daemon.port"
+PORT_FILE="$HOME/.config/agent-handoff/daemon.port"
 
 if [ $# -lt 2 ]; then
   echo "Usage: slack-send <channel> <message>" >&2
@@ -112,7 +112,7 @@ shift
 MESSAGE="$*"
 
 if [ ! -f "$PORT_FILE" ]; then
-  echo "Error: Slack Bridge daemon not running" >&2
+  echo "Error: Agent Handoff daemon not running" >&2
   exit 1
 fi
 
@@ -161,17 +161,17 @@ export async function installProtocol(): Promise<void> {
 
   if (results.length > 0) {
     vscode.window.showInformationMessage(
-      `Slack Bridge: Protocol installed in ${results.join(' + ')}.`,
+      `Agent Handoff: Protocol installed in ${results.join(' + ')}.`,
     );
   } else {
-    vscode.window.showInformationMessage('Slack Bridge: Protocol already installed.');
+    vscode.window.showInformationMessage('Agent Handoff: Protocol already installed.');
   }
 }
 
 export function checkProtocolOnStartup(): void {
   if (!isProtocolInstalled()) {
     vscode.window.showWarningMessage(
-      'Slack Bridge: Agent protocol not configured. Run "Slack Bridge: Setup Agent Protocol" to install.',
+      'Agent Handoff: Agent protocol not configured. Run "Agent Handoff: Setup Agent Protocol" to install.',
       'Setup Now',
     ).then(choice => {
       if (choice === 'Setup Now') {

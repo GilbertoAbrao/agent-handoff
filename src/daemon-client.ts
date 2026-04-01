@@ -6,7 +6,7 @@ import { spawn } from 'child_process';
 import WebSocket from 'ws';
 import { TerminalRouter } from './terminal-router';
 
-const PORT_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.port');
+const PORT_FILE = path.join(os.homedir(), '.config', 'agent-handoff', 'daemon.port');
 
 interface PortInfo {
   port: number;
@@ -170,7 +170,7 @@ export class DaemonClient {
     if (this.stopping || this.retries >= this.maxRetries) {
       if (this.retries >= this.maxRetries) {
         this.outputChannel.appendLine('[Daemon] Max retries reached, giving up');
-        vscode.window.showErrorMessage('Slack Bridge: Lost connection to daemon after multiple retries.');
+        vscode.window.showErrorMessage('Agent Handoff: Lost connection to daemon after multiple retries.');
       }
       return;
     }

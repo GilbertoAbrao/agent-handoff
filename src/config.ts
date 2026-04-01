@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as os from 'os';
 
-export interface SlackBridgeConfig {
+export interface AgentHandoffConfig {
   appToken: string;
   botToken: string;
   routingMode: 'broadcast' | 'targeted';
@@ -11,9 +11,9 @@ export interface SlackBridgeConfig {
   sessionsDir: string;
 }
 
-export function getConfig(): SlackBridgeConfig {
-  const config = vscode.workspace.getConfiguration('slackBridge');
-  const defaultDir = path.join(os.homedir(), '.config', 'slack-bridge', 'sessions');
+export function getConfig(): AgentHandoffConfig {
+  const config = vscode.workspace.getConfiguration('agentHandoff');
+  const defaultDir = path.join(os.homedir(), '.config', 'agent-handoff', 'sessions');
   return {
     appToken: config.get('appToken', ''),
     botToken: config.get('botToken', ''),

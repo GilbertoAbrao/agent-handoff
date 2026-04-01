@@ -14,22 +14,22 @@ let statusBarItem: vscode.StatusBarItem;
 let outputChannel: vscode.OutputChannel;
 
 export async function activate(context: vscode.ExtensionContext) {
-  outputChannel = vscode.window.createOutputChannel('Slack Bridge');
+  outputChannel = vscode.window.createOutputChannel('Agent Handoff');
   context.subscriptions.push(outputChannel);
 
   statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  statusBarItem.command = 'slackBridge.status';
+  statusBarItem.command = 'agentHandoff.status';
   context.subscriptions.push(statusBarItem);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('slackBridge.reconnect', () => connect(context)),
-    vscode.commands.registerCommand('slackBridge.status', () => showStatus()),
-    vscode.commands.registerCommand('slackBridge.join', () => joinChannel()),
-    vscode.commands.registerCommand('slackBridge.leave', () => leaveChannel()),
-    vscode.commands.registerCommand('slackBridge.setup', () => installProtocol()),
-    vscode.commands.registerCommand('slackBridge.resendContext', () => resendContext()),
+    vscode.commands.registerCommand('agentHandoff.reconnect', () => connect(context)),
+    vscode.commands.registerCommand('agentHandoff.status', () => showStatus()),
+    vscode.commands.registerCommand('agentHandoff.join', () => joinChannel()),
+    vscode.commands.registerCommand('agentHandoff.leave', () => leaveChannel()),
+    vscode.commands.registerCommand('agentHandoff.setup', () => installProtocol()),
+    vscode.commands.registerCommand('agentHandoff.resendContext', () => resendContext()),
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('slackBridge')) {
+      if (e.affectsConfiguration('agentHandoff')) {
         connect(context);
       }
     }),
@@ -37,7 +37,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   panelProvider = new PanelProvider();
   context.subscriptions.push(
-    vscode.window.registerTreeDataProvider('slackBridge.panel', panelProvider),
+    vscode.window.registerTreeDataProvider('agentHandoff.panel', panelProvider),
   );
 
   checkProtocolOnStartup();
@@ -73,17 +73,17 @@ async function connect(context: vscode.ExtensionContext): Promise<void> {
     await client.start(config.appToken, config.botToken, config.ignoreBotMessages);
     updateStatus('connected');
     panelProvider.update(registry, client);
-    outputChannel.appendLine('[Extension] Connected to Slack Bridge daemon.');
+    outputChannel.appendLine('[Extension] Connected to Agent Handoff daemon.');
   } catch (err: any) {
     updateStatus('error');
-    vscode.window.showErrorMessage(`Slack Bridge: ${err.message}`);
+    vscode.window.showErrorMessage(`Agent Handoff: ${err.message}`);
   }
 }
 
 async function joinChannel(): Promise<void> {
   const terminal = vscode.window.activeTerminal;
   if (!terminal) {
-    vscode.window.showWarningMessage('Slack Bridge: No active terminal.');
+    vscode.window.showWarningMessage('Agent Handoff: No active terminal.');
     return;
   }
 
@@ -97,7 +97,7 @@ async function joinChannel(): Promise<void> {
   }
 
   if (!registry) {
-    vscode.window.showErrorMessage('Slack Bridge: Not connected. Configure tokens first.');
+    vscode.window.showErrorMessage('Agent Handoff: Not connected. Configure tokens first.');
     return;
   }
 
@@ -107,7 +107,7 @@ async function joinChannel(): Promise<void> {
   }
   panelProvider.refresh();
   vscode.window.showInformationMessage(
-    `Slack Bridge: Terminal "${terminal.name}" joined #${channelName}`,
+    `Agent Handoff: Terminal "${terminal.name}" joined #${channelName}`,
   );
 }
 
@@ -117,31 +117,31 @@ async function leaveChannel(): Promise<void> {
   }
   if (registry.unregisterActiveTerminal()) {
     panelProvider.refresh();
-    vscode.window.showInformationMessage('Slack Bridge: Terminal left channel.');
+    vscode.window.showInformationMessage('Agent Handoff: Terminal left channel.');
   } else {
-    vscode.window.showWarningMessage('Slack Bridge: Active terminal is not registered.');
+    vscode.window.showWarningMessage('Agent Handoff: Active terminal is not registered.');
   }
 }
 
 function resendContext(): void {
   const terminal = vscode.window.activeTerminal;
   if (!terminal) {
-    vscode.window.showWarningMessage('Slack Bridge: No active terminal.');
+    vscode.window.showWarningMessage('Agent Handoff: No active terminal.');
     return;
   }
   if (!router) {
-    vscode.window.showErrorMessage('Slack Bridge: Not connected.');
+    vscode.window.showErrorMessage('Agent Handoff: Not connected.');
     return;
   }
   router.sendContext(terminal);
-  vscode.window.showInformationMessage(`Slack Bridge: Context resent to "${terminal.name}".`);
+  vscode.window.showInformationMessage(`Agent Handoff: Context resent to "${terminal.name}".`);
 }
 
 function updateStatus(state: 'connected' | 'disconnected' | 'error'): void {
   const icons = {
-    connected: '$(plug) Slack Bridge',
-    disconnected: '$(debug-disconnect) Slack Bridge',
-    error: '$(error) Slack Bridge',
+    connected: '$(plug) Agent Handoff',
+    disconnected: '$(debug-disconnect) Agent Handoff',
+    error: '$(error) Agent Handoff',
   };
   statusBarItem.text = icons[state];
   statusBarItem.show();
@@ -153,7 +153,7 @@ function showStatus(): void {
   const channels = registry?.getChannelNames() ?? [];
 
   vscode.window.showInformationMessage(
-    `Slack Bridge: ${connected} | ${sessions} session(s) | Channels: ${channels.map(c => '#' + c).join(', ') || 'none'}`,
+    `Agent Handoff: ${connected} | ${sessions} session(s) | Channels: ${channels.map(c => '#' + c).join(', ') || 'none'}`,
   );
 }
 

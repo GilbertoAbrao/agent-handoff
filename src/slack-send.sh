@@ -3,7 +3,7 @@
 # Usage: slack-send <channel-name> <message>
 # Example: slack-send wxcode-agents "Hello from Codex!"
 
-PORT_FILE="$HOME/.config/slack-bridge/daemon.port"
+PORT_FILE="$HOME/.config/agent-handoff/daemon.port"
 
 if [ $# -lt 2 ]; then
   echo "Usage: slack-send <channel> <message>" >&2
@@ -15,7 +15,7 @@ shift
 MESSAGE="$*"
 
 if [ ! -f "$PORT_FILE" ]; then
-  echo "Error: Slack Bridge daemon not running (no port file)" >&2
+  echo "Error: Agent Handoff daemon not running (no port file)" >&2
   exit 1
 fi
 

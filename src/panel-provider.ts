@@ -94,9 +94,9 @@ export class PanelProvider implements vscode.TreeDataProvider<PanelItem> {
     }
 
     // Quick actions
-    items.push(new ActionItem('Join Channel...', 'slackBridge.join', 'add'));
-    items.push(new ActionItem('Setup Protocol', 'slackBridge.setup', 'gear'));
-    items.push(new ActionItem('Resend Context', 'slackBridge.resendContext', 'refresh'));
+    items.push(new ActionItem('Join Channel...', 'agentHandoff.join', 'add'));
+    items.push(new ActionItem('Setup Protocol', 'agentHandoff.setup', 'gear'));
+    items.push(new ActionItem('Resend Context', 'agentHandoff.resendContext', 'refresh'));
 
     return items;
   }
