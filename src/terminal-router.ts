@@ -47,6 +47,14 @@ export class TerminalRouter {
     }
   }
 
+  sendContext(terminal: vscode.Terminal): void {
+    const senderId = this.registry.getSenderId(terminal);
+    if (!senderId) return;
+    const prompt = buildContextPrompt(senderId);
+    this.sendToTerminal(terminal, prompt);
+    this.contextSent.add(terminal);
+  }
+
   private injectMessage(terminal: vscode.Terminal, text: string): void {
     let payload = text;
     if (!this.contextSent.has(terminal)) {
@@ -57,10 +65,15 @@ export class TerminalRouter {
       this.contextSent.add(terminal);
     }
 
-    terminal.sendText(payload, false);
+    this.sendToTerminal(terminal, payload);
+  }
+
+  private sendToTerminal(terminal: vscode.Terminal, text: string): void {
+    // Split text and newline with delay — this was confirmed working with Codex
+    terminal.sendText(text, false);
     setTimeout(() => {
       terminal.sendText('', true);
-    }, 150);
+    }, 200);
   }
 
   private formatMessage(channel: string, author: string, message: string): string {

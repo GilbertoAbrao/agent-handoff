@@ -7,6 +7,7 @@ import { TerminalRouter } from './terminal-router';
 
 let client: DaemonClient | undefined;
 let registry: SessionRegistry | undefined;
+let router: TerminalRouter | undefined;
 let statusBarItem: vscode.StatusBarItem;
 let outputChannel: vscode.OutputChannel;
 
@@ -57,7 +58,7 @@ async function connect(context: vscode.ExtensionContext): Promise<void> {
   registry = new SessionRegistry(config.sessionsDir, outputChannel, context.workspaceState);
   await registry.start();
 
-  const router = new TerminalRouter(registry, config.routingMode, config.messageFormat);
+  router = new TerminalRouter(registry, config.routingMode, config.messageFormat);
   client = new DaemonClient(context.extensionPath, router, outputChannel);
 
   try {
@@ -92,6 +93,9 @@ async function joinChannel(): Promise<void> {
   }
 
   await registry.register(channelName, terminal);
+  if (router) {
+    router.sendContext(terminal);
+  }
   vscode.window.showInformationMessage(
     `Slack Bridge: Terminal "${terminal.name}" joined #${channelName}`,
   );
