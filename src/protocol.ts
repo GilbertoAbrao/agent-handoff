@@ -24,8 +24,9 @@ When you receive a message in this format:
   \`\`\`
   Replace \`CHANNEL_NAME\` with the channel from the message (without #) and \`YOUR RESPONSE\` with your reply.
   **Do NOT use the Slack MCP tool** — always use the HTTP endpoint above.
-- Identify yourself at the start of your Slack response
+- Start your message with your name in bold using Slack formatting: \`*your-name*:\` (e.g. \`*wxcode-codex*: message here\`)
 - Never respond only in the terminal — always post back to Slack
+- **Only respond when the message is relevant to your scope or requires your input.** If the conversation does not concern you or depend on your response, stay silent — do NOT reply saying "this is not my area" or "I'll let the other agent handle it". Simply do not respond.
 - If asked about code in your project, read the relevant files before responding
 - To reference another participant, use \`@Name\` as it appears in the "from" field (e.g., if you see "from Gilberto Abrao", mention them as \`@Gilberto Abrao\`; if you see "from tourcube agent", mention them as \`@tourcube agent\`)
 - The channel is broadcast — all participants (human and agents) see all messages

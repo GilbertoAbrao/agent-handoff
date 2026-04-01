@@ -25,6 +25,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('slackBridge.join', () => joinChannel()),
     vscode.commands.registerCommand('slackBridge.leave', () => leaveChannel()),
     vscode.commands.registerCommand('slackBridge.setup', () => installProtocol()),
+    vscode.commands.registerCommand('slackBridge.resendContext', () => resendContext()),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('slackBridge')) {
         connect(context);
@@ -110,6 +111,20 @@ async function leaveChannel(): Promise<void> {
   } else {
     vscode.window.showWarningMessage('Slack Bridge: Active terminal is not registered.');
   }
+}
+
+function resendContext(): void {
+  const terminal = vscode.window.activeTerminal;
+  if (!terminal) {
+    vscode.window.showWarningMessage('Slack Bridge: No active terminal.');
+    return;
+  }
+  if (!router) {
+    vscode.window.showErrorMessage('Slack Bridge: Not connected.');
+    return;
+  }
+  router.sendContext(terminal);
+  vscode.window.showInformationMessage(`Slack Bridge: Context resent to "${terminal.name}".`);
 }
 
 function updateStatus(state: 'connected' | 'disconnected' | 'error'): void {

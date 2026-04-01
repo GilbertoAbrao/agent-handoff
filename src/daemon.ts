@@ -160,10 +160,22 @@ socketClient.on('slack_event', async ({ body, ack }: any) => {
 
   const event = body?.event;
   if (!event || event.type !== 'message') return;
-  if (event.subtype) return;
+  // Allow file_share (images/files) but skip other subtypes (channel_join, bot_message, etc.)
+  if (event.subtype && event.subtype !== 'file_share') return;
 
   const channel = await resolveChannelName(event.channel);
   if (!channel) return;
+
+  // Extract file URLs from attachments (images, documents, etc.)
+  let messageText = event.text ?? '';
+  if (event.files && Array.isArray(event.files)) {
+    const fileUrls = event.files
+      .map((f: any) => `[${f.mimetype || 'file'}] ${f.url_private || f.permalink || ''}`)
+      .filter((s: string) => s.includes('http'));
+    if (fileUrls.length > 0) {
+      messageText = (messageText ? messageText + '\n' : '') + 'Attachments: ' + fileUrls.join(' | ');
+    }
+  }
 
   // Check if this is a message we sent via /send
   const skipSender = sentMessages.get(event.ts);
@@ -171,12 +183,12 @@ socketClient.on('slack_event', async ({ body, ack }: any) => {
     sentMessages.delete(event.ts);
     // It's from one of our agents — broadcast to others, skip sender
     const author = event.bot_id ? 'agent' : await resolveUserName(event.user);
-    log(`Agent message (sender=${skipSender.substring(0, 8)}): "${(event.text || '').substring(0, 50)}" -> #${channel}`);
+    log(`Agent message (sender=${skipSender.substring(0, 8)}): "${messageText.substring(0, 50)}" -> #${channel}`);
     broadcast({
       type: 'slack_message',
       channel,
       author,
-      text: event.text ?? '',
+      text: messageText,
       skipSender,
     });
     return;
@@ -186,13 +198,13 @@ socketClient.on('slack_event', async ({ body, ack }: any) => {
   if (event.bot_id) return; // skip other bots
 
   const author = await resolveUserName(event.user);
-  log(`Human message: "${(event.text || '').substring(0, 50)}" -> #${channel}`);
+  log(`Human message: "${messageText.substring(0, 50)}" -> #${channel}`);
 
   broadcast({
     type: 'slack_message',
     channel,
     author,
-    text: event.text ?? '',
+    text: messageText,
   });
 });
 

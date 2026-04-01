@@ -82,6 +82,10 @@
       {
         "command": "slackBridge.setup",
         "title": "Slack Bridge: Setup Agent Protocol"
+      },
+      {
+        "command": "slackBridge.resendContext",
+        "title": "Slack Bridge: Resend Context"
       }
     ]
   },
