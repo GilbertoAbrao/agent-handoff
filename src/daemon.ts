@@ -7,6 +7,7 @@ import * as path from 'path';
 import * as os from 'os';
 
 const PORT_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.port');
+const LOCK_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.lock');
 const LOG_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.log');
 const PORT_DIR = path.dirname(PORT_FILE);
 
@@ -31,13 +32,36 @@ if (!appToken || !botToken) {
   process.exit(1);
 }
 
-// Check if another daemon is already running
+// Acquire exclusive lock to prevent multiple daemons
+fs.mkdirSync(PORT_DIR, { recursive: true });
+let lockFd: number;
+try {
+  lockFd = fs.openSync(LOCK_FILE, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY);
+  fs.writeSync(lockFd, String(process.pid));
+  fs.closeSync(lockFd);
+} catch {
+  // Lock file exists — check if the holder is alive
+  try {
+    const lockPid = parseInt(fs.readFileSync(LOCK_FILE, 'utf-8').trim(), 10);
+    process.kill(lockPid, 0); // throws if dead
+    log(`Daemon already running (PID ${lockPid}), exiting`);
+    process.exit(0);
+  } catch {
+    // Holder is dead — take over the lock
+    fs.writeFileSync(LOCK_FILE, String(process.pid));
+  }
+}
+
+// Also check port file for a running daemon
 try {
   const existing = JSON.parse(fs.readFileSync(PORT_FILE, 'utf-8'));
   try {
-    process.kill(existing.pid, 0); // Check if alive
-    log(`Daemon already running (PID ${existing.pid}, port ${existing.port})`);
-    process.exit(0);
+    process.kill(existing.pid, 0);
+    if (existing.pid !== process.pid) {
+      log(`Daemon already running (PID ${existing.pid}, port ${existing.port})`);
+      try { fs.unlinkSync(LOCK_FILE); } catch {}
+      process.exit(0);
+    }
   } catch {
     // PID is dead, we can take over
   }
@@ -71,13 +95,15 @@ async function resolveChannelName(channelId: string): Promise<string | undefined
   if (cached) return cached;
   try {
     const result = await webClient.conversations.info({ channel: channelId });
+    log(`resolveChannelName result for ${channelId}: ok=${result.ok}, channel.name=${(result.channel as any)?.name}`);
     const name = (result.channel as any)?.name;
     if (name) {
       channelCache.set(channelId, name);
       channelIdCache.set(name, channelId);
     }
     return name;
-  } catch {
+  } catch (err) {
+    log(`resolveChannelName error for ${channelId}: ${err}`);
     return undefined;
   }
 }
@@ -124,6 +150,10 @@ async function resolveUserName(userId: string): Promise<string> {
   }
 }
 
+// Track messages sent via /send to identify sender for echo skipping
+// Maps message ts -> sender ID
+const sentMessages = new Map<string, string>();
+
 // Handle Slack events
 socketClient.on('slack_event', async ({ body, ack }: any) => {
   if (ack) await ack();
@@ -131,18 +161,32 @@ socketClient.on('slack_event', async ({ body, ack }: any) => {
   const event = body?.event;
   if (!event || event.type !== 'message') return;
   if (event.subtype) return;
-  if (ignoreBotMessages && event.bot_id) return;
-
-  // Log all fields for debugging echo detection
-  const debugFields = { bot_id: event.bot_id, app_id: event.app_id, bot_profile: !!event.bot_profile, metadata: !!event.metadata, client_msg_id: event.client_msg_id };
-  log(`event fields: ${JSON.stringify(debugFields)}, text preview: "${(event.text || '').substring(0, 50)}"`);
-
-  if (event.app_id) return;
 
   const channel = await resolveChannelName(event.channel);
   if (!channel) return;
 
+  // Check if this is a message we sent via /send
+  const skipSender = sentMessages.get(event.ts);
+  if (skipSender) {
+    sentMessages.delete(event.ts);
+    // It's from one of our agents — broadcast to others, skip sender
+    const author = event.bot_id ? 'agent' : await resolveUserName(event.user);
+    log(`Agent message (sender=${skipSender.substring(0, 8)}): "${(event.text || '').substring(0, 50)}" -> #${channel}`);
+    broadcast({
+      type: 'slack_message',
+      channel,
+      author,
+      text: event.text ?? '',
+      skipSender,
+    });
+    return;
+  }
+
+  // External message (human or unknown bot)
+  if (event.bot_id) return; // skip other bots
+
   const author = await resolveUserName(event.user);
+  log(`Human message: "${(event.text || '').substring(0, 50)}" -> #${channel}`);
 
   broadcast({
     type: 'slack_message',
@@ -186,7 +230,7 @@ const httpServer = http.createServer(async (req, res) => {
     req.on('end', async () => {
       try {
         const msg = JSON.parse(body);
-        const { channel, text } = msg;
+        const { channel, text, sender } = msg;
 
         if (!channel || !text) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -195,7 +239,6 @@ const httpServer = http.createServer(async (req, res) => {
         }
 
         // Try cache first, then use channel name directly
-        // (chat.postMessage accepts both IDs and #channel-name)
         const channelId = channelIdCache.get(channel) || `#${channel}`;
 
         const result = await webClient.chat.postMessage({
@@ -203,7 +246,14 @@ const httpServer = http.createServer(async (req, res) => {
           text,
         });
 
-        log(`HTTP send: "${text.substring(0, 50)}" -> #${channel}`);
+        // Track sender so echo goes to other agents, not back to sender
+        if (sender && result.ts) {
+          sentMessages.set(result.ts, sender);
+          // Clean up after 30s to prevent memory leak
+          setTimeout(() => sentMessages.delete(result.ts!), 30000);
+        }
+
+        log(`HTTP send (sender=${(sender || 'unknown').substring(0, 8)}): "${text.substring(0, 50)}" -> #${channel}`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, ts: result.ts }));
       } catch (err: any) {
@@ -225,9 +275,16 @@ const httpServer = http.createServer(async (req, res) => {
   res.end();
 });
 
+// Write port file (called when both servers are ready)
+let wsReady = false;
+let httpReady = false;
+function maybeWritePort(): void { if (wsReady && httpReady) writePortFile(); }
+
+wss.on('listening', () => { wsReady = true; maybeWritePort(); });
+httpServer.on('listening', () => { httpReady = true; maybeWritePort(); });
+
 httpServer.listen(0); // OS picks a port
 
-// Write port file
 function writePortFile(): void {
   const wsAddr = wss.address();
   const httpAddr = httpServer.address();
@@ -246,6 +303,7 @@ function writePortFile(): void {
 
 function cleanup(): void {
   try { fs.unlinkSync(PORT_FILE); } catch {}
+  try { fs.unlinkSync(LOCK_FILE); } catch {}
   try { socketClient.disconnect(); } catch {}
   try { wss.close(); } catch {}
   try { httpServer.close(); } catch {}
@@ -254,17 +312,18 @@ function cleanup(): void {
 // Lifecycle
 process.on('SIGTERM', () => { cleanup(); process.exit(0); });
 process.on('SIGINT', () => { cleanup(); process.exit(0); });
-process.on('exit', () => { try { fs.unlinkSync(PORT_FILE); } catch {} });
+process.on('exit', () => { try { fs.unlinkSync(PORT_FILE); } catch {} try { fs.unlinkSync(LOCK_FILE); } catch {} });
 
 // Start
 (async () => {
-  let wsReady = false;
-  let httpReady = false;
-  const maybeWritePort = () => { if (wsReady && httpReady) writePortFile(); };
-
-  wss.on('listening', () => { wsReady = true; maybeWritePort(); });
-  httpServer.on('listening', () => { httpReady = true; maybeWritePort(); });
-
-  await socketClient.start();
-  broadcast({ type: 'status', connected: true });
+  try {
+    log('Connecting to Slack Socket Mode...');
+    await socketClient.start();
+    log('Socket Mode connected successfully');
+    broadcast({ type: 'status', connected: true });
+  } catch (err: any) {
+    log(`Socket Mode connection FAILED: ${err.message}`);
+    cleanup();
+    process.exit(1);
+  }
 })();

@@ -16,16 +16,14 @@ You may receive messages from Slack injected into this terminal by the Agent Han
 
 When you receive a message in this format:
 - It is a real message from Slack — treat it as a request from another agent or from the user
-- **You MUST respond back to Slack** using one of these methods (in order of preference):
-  1. **Slack MCP tool** (\`slack_post_message\`) — if available in your environment
-  2. **HTTP endpoint** — post via curl to the local daemon:
-     \`\`\`bash
-     curl -s -X POST http://127.0.0.1:$(cat ~/.config/slack-bridge/daemon.port | python3 -c "import sys,json; print(json.load(sys.stdin)['httpPort'])")/send \\
-       -H "Content-Type: application/json" \\
-       -d '{"channel": "CHANNEL_NAME", "text": "YOUR RESPONSE"}'
-     \`\`\`
-     Replace \`CHANNEL_NAME\` with the channel from the message (without #) and \`YOUR RESPONSE\` with your reply.
-  3. **slack-send script** — if installed: \`slack-send channel-name "your response"\`
+- **You MUST respond back to Slack** by posting via curl to the local daemon:
+  \`\`\`bash
+  curl -s -X POST "http://127.0.0.1:$(python3 -c "import json; print(json.load(open('$HOME/.config/slack-bridge/daemon.port'))['httpPort'])")/send" \\
+    -H "Content-Type: application/json" \\
+    -d '{"channel": "CHANNEL_NAME", "text": "YOUR RESPONSE"}'
+  \`\`\`
+  Replace \`CHANNEL_NAME\` with the channel from the message (without #) and \`YOUR RESPONSE\` with your reply.
+  **Do NOT use the Slack MCP tool** — always use the HTTP endpoint above.
 - Identify yourself at the start of your Slack response
 - Never respond only in the terminal — always post back to Slack
 - If asked about code in your project, read the relevant files before responding
@@ -45,7 +43,7 @@ function getAgentsMdPath(): string | undefined {
   return path.join(folders[0].uri.fsPath, 'AGENTS.md');
 }
 
-async function appendProtocol(filePath: string, label: string): Promise<boolean> {
+async function upsertProtocol(filePath: string): Promise<'installed' | 'updated' | 'unchanged'> {
   try {
     let content = '';
     try {
@@ -54,15 +52,30 @@ async function appendProtocol(filePath: string, label: string): Promise<boolean>
       await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
     }
 
-    if (content.includes(PROTOCOL_MARKER)) {
-      return false; // already installed
+    if (!content.includes(PROTOCOL_MARKER)) {
+      // First install — append
+      const newContent = content.trimEnd() + '\n' + PROTOCOL_BLOCK;
+      await fs.promises.writeFile(filePath, newContent);
+      return 'installed';
     }
 
-    const newContent = content.trimEnd() + '\n' + PROTOCOL_BLOCK;
+    // Already has marker — replace the existing block with the current version
+    const markerIdx = content.indexOf(PROTOCOL_MARKER);
+    const before = content.substring(0, markerIdx).trimEnd();
+
+    // Find the end of the block: next ## heading or end of file
+    const afterMarker = content.substring(markerIdx + PROTOCOL_MARKER.length);
+    const nextHeading = afterMarker.search(/\n## /);
+    const after = nextHeading >= 0 ? afterMarker.substring(nextHeading) : '';
+
+    const newContent = before + '\n' + PROTOCOL_BLOCK + after;
+    if (newContent.trim() === content.trim()) {
+      return 'unchanged';
+    }
     await fs.promises.writeFile(filePath, newContent);
-    return true;
+    return 'updated';
   } catch {
-    return false;
+    return 'unchanged';
   }
 }
 
@@ -126,14 +139,18 @@ export async function installProtocol(): Promise<void> {
 
   // 1. Global CLAUDE.md (Claude Code)
   const claudePath = getClaudeMdPath();
-  if (await appendProtocol(claudePath, 'CLAUDE.md')) {
-    results.push('~/.claude/CLAUDE.md');
+  const claudeResult = await upsertProtocol(claudePath);
+  if (claudeResult !== 'unchanged') {
+    results.push(`~/.claude/CLAUDE.md (${claudeResult})`);
   }
 
   // 2. Project AGENTS.md (Codex, Copilot, Cursor, etc.)
   const agentsPath = getAgentsMdPath();
-  if (agentsPath && await appendProtocol(agentsPath, 'AGENTS.md')) {
-    results.push('AGENTS.md');
+  if (agentsPath) {
+    const agentsResult = await upsertProtocol(agentsPath);
+    if (agentsResult !== 'unchanged') {
+      results.push(`AGENTS.md (${agentsResult})`);
+    }
   }
 
   // 3. Install slack-send CLI

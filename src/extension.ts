@@ -54,7 +54,7 @@ async function connect(context: vscode.ExtensionContext): Promise<void> {
   }
 
   // Start session registry
-  registry = new SessionRegistry(config.sessionsDir, outputChannel);
+  registry = new SessionRegistry(config.sessionsDir, outputChannel, context.workspaceState);
   await registry.start();
 
   const router = new TerminalRouter(registry, config.routingMode, config.messageFormat);
