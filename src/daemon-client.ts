@@ -10,6 +10,7 @@ const PORT_FILE = path.join(os.homedir(), '.config', 'slack-bridge', 'daemon.por
 
 interface PortInfo {
   port: number;
+  httpPort: number;
   pid: number;
 }
 

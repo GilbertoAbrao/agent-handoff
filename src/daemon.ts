@@ -1,6 +1,7 @@
 import { SocketModeClient } from '@slack/socket-mode';
 import { WebClient } from '@slack/web-api';
 import { WebSocketServer, WebSocket } from 'ws';
+import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -46,7 +47,8 @@ try {
 
 // Caches
 const userCache = new Map<string, string>();
-const channelCache = new Map<string, string>();
+const channelCache = new Map<string, string>();       // channelId -> name
+const channelIdCache = new Map<string, string>();     // name -> channelId
 
 // Slack clients
 const socketClient = new SocketModeClient({ appToken });
@@ -70,9 +72,40 @@ async function resolveChannelName(channelId: string): Promise<string | undefined
   try {
     const result = await webClient.conversations.info({ channel: channelId });
     const name = (result.channel as any)?.name;
-    if (name) channelCache.set(channelId, name);
+    if (name) {
+      channelCache.set(channelId, name);
+      channelIdCache.set(name, channelId);
+    }
     return name;
   } catch {
+    return undefined;
+  }
+}
+
+async function resolveChannelId(channelName: string): Promise<string | undefined> {
+  const cached = channelIdCache.get(channelName);
+  if (cached) return cached;
+  try {
+    // List channels the bot has joined
+    let cursor: string | undefined;
+    do {
+      const result = await webClient.users.conversations({
+        types: 'public_channel,private_channel',
+        limit: 200,
+        cursor,
+      });
+      for (const ch of (result.channels ?? [])) {
+        if (ch.name && ch.id) {
+          channelIdCache.set(ch.name, ch.id);
+          channelCache.set(ch.id, ch.name);
+        }
+        if (ch.name === channelName && ch.id) return ch.id;
+      }
+      cursor = result.response_metadata?.next_cursor;
+    } while (cursor);
+    return undefined;
+  } catch (err) {
+    log(`resolveChannelId error: ${err}`);
     return undefined;
   }
 }
@@ -134,21 +167,88 @@ wss.on('connection', (ws) => {
   });
 });
 
+// HTTP server for outbound messages (agent -> Slack)
+const httpServer = http.createServer(async (req, res) => {
+  // CORS headers for local requests
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  if (req.method === 'POST' && req.url === '/send') {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', async () => {
+      try {
+        const msg = JSON.parse(body);
+        const { channel, text } = msg;
+
+        if (!channel || !text) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Missing channel or text' }));
+          return;
+        }
+
+        // Try cache first, then use channel name directly
+        // (chat.postMessage accepts both IDs and #channel-name)
+        const channelId = channelIdCache.get(channel) || `#${channel}`;
+
+        const result = await webClient.chat.postMessage({
+          channel: channelId,
+          text,
+        });
+
+        log(`HTTP send: "${text.substring(0, 50)}" -> #${channel}`);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, ts: result.ts }));
+      } catch (err: any) {
+        log(`HTTP send error: ${err.message}`);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, pid: process.pid, clients: wss.clients.size }));
+    return;
+  }
+
+  res.writeHead(404);
+  res.end();
+});
+
+httpServer.listen(0); // OS picks a port
+
 // Write port file
 function writePortFile(): void {
-  const addr = wss.address();
-  if (!addr || typeof addr === 'string') return;
+  const wsAddr = wss.address();
+  const httpAddr = httpServer.address();
+  if (!wsAddr || typeof wsAddr === 'string') return;
+  if (!httpAddr || typeof httpAddr === 'string') return;
   fs.mkdirSync(PORT_DIR, { recursive: true });
   const tmpFile = PORT_FILE + '.tmp';
-  fs.writeFileSync(tmpFile, JSON.stringify({ port: addr.port, pid: process.pid }));
+  fs.writeFileSync(tmpFile, JSON.stringify({
+    port: wsAddr.port,
+    httpPort: httpAddr.port,
+    pid: process.pid,
+  }));
   fs.renameSync(tmpFile, PORT_FILE);
-  log(`Daemon started: PID ${process.pid}, port ${addr.port}`);
+  log(`Daemon started: PID ${process.pid}, WS port ${wsAddr.port}, HTTP port ${httpAddr.port}`);
 }
 
 function cleanup(): void {
   try { fs.unlinkSync(PORT_FILE); } catch {}
   try { socketClient.disconnect(); } catch {}
   try { wss.close(); } catch {}
+  try { httpServer.close(); } catch {}
 }
 
 // Lifecycle
@@ -158,7 +258,13 @@ process.on('exit', () => { try { fs.unlinkSync(PORT_FILE); } catch {} });
 
 // Start
 (async () => {
-  wss.on('listening', writePortFile);
+  let wsReady = false;
+  let httpReady = false;
+  const maybeWritePort = () => { if (wsReady && httpReady) writePortFile(); };
+
+  wss.on('listening', () => { wsReady = true; maybeWritePort(); });
+  httpServer.on('listening', () => { httpReady = true; maybeWritePort(); });
+
   await socketClient.start();
   broadcast({ type: 'status', connected: true });
 })();
