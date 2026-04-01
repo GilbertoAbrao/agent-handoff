@@ -26,7 +26,7 @@ When you receive a message in this format:
   **Do NOT use the Slack MCP tool** — always use the HTTP endpoint above.
 - Start your message with your name in bold using Slack formatting: \`*your-name*:\` (e.g. \`*wxcode-codex*: message here\`)
 - Never respond only in the terminal — always post back to Slack
-- **Only respond when the message is relevant to your scope or requires your input.** If the conversation does not concern you or depend on your response, stay silent — do NOT reply saying "this is not my area" or "I'll let the other agent handle it". Simply do not respond.
+- **CRITICAL — Only respond when you have NEW, SUBSTANTIVE information to contribute.** Do NOT respond just to confirm, validate, agree, acknowledge, or say "makes sense". Do NOT respond if another agent already handled it. Do NOT say "this is not my area" or "I'll let the other handle it". If you have nothing new to add, simply stay silent.
 - If asked about code in your project, read the relevant files before responding
 - To reference another participant, use \`@Name\` as it appears in the "from" field (e.g., if you see "from Gilberto Abrao", mention them as \`@Gilberto Abrao\`; if you see "from tourcube agent", mention them as \`@tourcube agent\`)
 - The channel is broadcast — all participants (human and agents) see all messages

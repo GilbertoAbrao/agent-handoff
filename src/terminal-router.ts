@@ -9,7 +9,7 @@ Rules:
 2. Do NOT use the Slack MCP tool — always use the HTTP endpoint above.
 3. Do NOT respond only in the terminal — always post back to Slack.
 4. Start your message with your name in bold using Slack formatting: *your-name*: (e.g. "*wxcode-codex*: message here").
-5. Only respond when the message is relevant to your scope or requires your input. If the conversation does not concern you or depend on your response, stay silent — do NOT reply saying "this is not my area" or "I'll let the other agent handle it". Simply do not respond.
+5. CRITICAL — Only respond when you have NEW, SUBSTANTIVE information to contribute. Do NOT respond just to confirm, validate, agree, acknowledge, or say "makes sense". Do NOT respond if another agent already handled it. Do NOT say "this is not my area" or "I'll let the other handle it". If you have nothing new to add, simply stay silent.
 6. To mention another participant, use @Name as it appears in the "from" field.]`;
 }
 
@@ -75,11 +75,24 @@ export class TerminalRouter {
   }
 
   private sendToTerminal(terminal: vscode.Terminal, text: string): void {
-    // Split text and newline with delay — this was confirmed working with Codex
-    terminal.sendText(text, false);
-    setTimeout(() => {
-      terminal.sendText('', true);
-    }, 200);
+    // Codex TUI uses bracketed paste detection: terminal.sendText() wraps
+    // content in paste escapes, so \n is treated as pasted text, not submit.
+    // Also has a 120ms paste-burst window that suppresses Enter.
+    //
+    // Solution: use sendSequence (no bracketed paste) for the active terminal,
+    // with a 150ms+ delay before sending \r to escape the burst window.
+    // For inactive terminals, sendText works fine (no TUI interception).
+    if (terminal === vscode.window.activeTerminal) {
+      vscode.commands.executeCommand('workbench.action.terminal.sendSequence', { text });
+      setTimeout(() => {
+        vscode.commands.executeCommand('workbench.action.terminal.sendSequence', { text: '\r' });
+      }, 200);
+    } else {
+      terminal.sendText(text, false);
+      setTimeout(() => {
+        terminal.sendText('', true);
+      }, 200);
+    }
   }
 
   private formatMessage(channel: string, author: string, message: string): string {
