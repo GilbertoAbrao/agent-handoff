@@ -62,6 +62,47 @@
         }
       }
     },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "slackBridge",
+          "title": "Slack Bridge",
+          "icon": "$(comment-discussion)"
+        }
+      ]
+    },
+    "views": {
+      "slackBridge": [
+        {
+          "id": "slackBridge.panel",
+          "name": "Channels & Sessions"
+        }
+      ]
+    },
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "slackBridge.leave",
+          "when": "viewItem == session",
+          "group": "inline"
+        },
+        {
+          "command": "slackBridge.resendContext",
+          "when": "viewItem == session"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "slackBridge.join",
+          "when": "view == slackBridge.panel",
+          "group": "navigation"
+        },
+        {
+          "command": "slackBridge.reconnect",
+          "when": "view == slackBridge.panel"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "slackBridge.reconnect",
@@ -73,11 +114,13 @@
       },
       {
         "command": "slackBridge.join",
-        "title": "Slack Bridge: Join Channel"
+        "title": "Slack Bridge: Join Channel",
+        "icon": "$(add)"
       },
       {
         "command": "slackBridge.leave",
-        "title": "Slack Bridge: Leave Channel"
+        "title": "Slack Bridge: Leave Channel",
+        "icon": "$(close)"
       },
       {
         "command": "slackBridge.setup",

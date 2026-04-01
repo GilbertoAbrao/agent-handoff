@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { getConfig } from './config';
 import { DaemonClient } from './daemon-client';
+import { PanelProvider } from './panel-provider';
 import { checkProtocolOnStartup, installProtocol } from './protocol';
 import { SessionRegistry } from './session-registry';
 import { TerminalRouter } from './terminal-router';
@@ -8,6 +9,7 @@ import { TerminalRouter } from './terminal-router';
 let client: DaemonClient | undefined;
 let registry: SessionRegistry | undefined;
 let router: TerminalRouter | undefined;
+let panelProvider: PanelProvider;
 let statusBarItem: vscode.StatusBarItem;
 let outputChannel: vscode.OutputChannel;
 
@@ -31,6 +33,11 @@ export async function activate(context: vscode.ExtensionContext) {
         connect(context);
       }
     }),
+  );
+
+  panelProvider = new PanelProvider();
+  context.subscriptions.push(
+    vscode.window.registerTreeDataProvider('slackBridge.panel', panelProvider),
   );
 
   checkProtocolOnStartup();
@@ -65,6 +72,7 @@ async function connect(context: vscode.ExtensionContext): Promise<void> {
   try {
     await client.start(config.appToken, config.botToken, config.ignoreBotMessages);
     updateStatus('connected');
+    panelProvider.update(registry, client);
     outputChannel.appendLine('[Extension] Connected to Slack Bridge daemon.');
   } catch (err: any) {
     updateStatus('error');
@@ -97,6 +105,7 @@ async function joinChannel(): Promise<void> {
   if (router) {
     router.sendContext(terminal);
   }
+  panelProvider.refresh();
   vscode.window.showInformationMessage(
     `Slack Bridge: Terminal "${terminal.name}" joined #${channelName}`,
   );
@@ -107,6 +116,7 @@ async function leaveChannel(): Promise<void> {
     return;
   }
   if (registry.unregisterActiveTerminal()) {
+    panelProvider.refresh();
     vscode.window.showInformationMessage('Slack Bridge: Terminal left channel.');
   } else {
     vscode.window.showWarningMessage('Slack Bridge: Active terminal is not registered.');
