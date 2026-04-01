@@ -1,0 +1,134 @@
+import * as vscode from 'vscode';
+import { getConfig } from './config';
+import { DaemonClient } from './daemon-client';
+import { checkProtocolOnStartup, installProtocol } from './protocol';
+import { SessionRegistry } from './session-registry';
+import { TerminalRouter } from './terminal-router';
+
+let client: DaemonClient | undefined;
+let registry: SessionRegistry | undefined;
+let statusBarItem: vscode.StatusBarItem;
+let outputChannel: vscode.OutputChannel;
+
+export async function activate(context: vscode.ExtensionContext) {
+  outputChannel = vscode.window.createOutputChannel('Slack Bridge');
+  context.subscriptions.push(outputChannel);
+
+  statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  statusBarItem.command = 'slackBridge.status';
+  context.subscriptions.push(statusBarItem);
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('slackBridge.reconnect', () => connect(context)),
+    vscode.commands.registerCommand('slackBridge.status', () => showStatus()),
+    vscode.commands.registerCommand('slackBridge.join', () => joinChannel()),
+    vscode.commands.registerCommand('slackBridge.leave', () => leaveChannel()),
+    vscode.commands.registerCommand('slackBridge.setup', () => installProtocol()),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('slackBridge')) {
+        connect(context);
+      }
+    }),
+  );
+
+  checkProtocolOnStartup();
+  await connect(context);
+}
+
+async function connect(context: vscode.ExtensionContext): Promise<void> {
+  // Tear down existing
+  if (client) {
+    try { await client.stop(); } catch { /* ignore */ }
+    client = undefined;
+  }
+  if (registry) {
+    registry.dispose();
+    registry = undefined;
+  }
+
+  const config = getConfig();
+
+  if (!config.appToken || !config.botToken) {
+    updateStatus('disconnected');
+    return;
+  }
+
+  // Start session registry
+  registry = new SessionRegistry(config.sessionsDir, outputChannel);
+  await registry.start();
+
+  const router = new TerminalRouter(registry, config.routingMode, config.messageFormat);
+  client = new DaemonClient(context.extensionPath, router, outputChannel);
+
+  try {
+    await client.start(config.appToken, config.botToken, config.ignoreBotMessages);
+    updateStatus('connected');
+    outputChannel.appendLine('[Extension] Connected to Slack Bridge daemon.');
+  } catch (err: any) {
+    updateStatus('error');
+    vscode.window.showErrorMessage(`Slack Bridge: ${err.message}`);
+  }
+}
+
+async function joinChannel(): Promise<void> {
+  const terminal = vscode.window.activeTerminal;
+  if (!terminal) {
+    vscode.window.showWarningMessage('Slack Bridge: No active terminal.');
+    return;
+  }
+
+  const channelName = await vscode.window.showInputBox({
+    prompt: 'Slack channel name (without #)',
+    placeHolder: 'tc-wx-sync',
+  });
+
+  if (!channelName) {
+    return;
+  }
+
+  if (!registry) {
+    vscode.window.showErrorMessage('Slack Bridge: Not connected. Configure tokens first.');
+    return;
+  }
+
+  await registry.register(channelName, terminal);
+  vscode.window.showInformationMessage(
+    `Slack Bridge: Terminal "${terminal.name}" joined #${channelName}`,
+  );
+}
+
+async function leaveChannel(): Promise<void> {
+  if (!registry) {
+    return;
+  }
+  if (registry.unregisterActiveTerminal()) {
+    vscode.window.showInformationMessage('Slack Bridge: Terminal left channel.');
+  } else {
+    vscode.window.showWarningMessage('Slack Bridge: Active terminal is not registered.');
+  }
+}
+
+function updateStatus(state: 'connected' | 'disconnected' | 'error'): void {
+  const icons = {
+    connected: '$(plug) Slack Bridge',
+    disconnected: '$(debug-disconnect) Slack Bridge',
+    error: '$(error) Slack Bridge',
+  };
+  statusBarItem.text = icons[state];
+  statusBarItem.show();
+}
+
+function showStatus(): void {
+  const connected = client?.connected ? 'Connected' : 'Disconnected';
+  const sessions = registry?.sessionCount ?? 0;
+  const channels = registry?.getChannelNames() ?? [];
+
+  vscode.window.showInformationMessage(
+    `Slack Bridge: ${connected} | ${sessions} session(s) | Channels: ${channels.map(c => '#' + c).join(', ') || 'none'}`,
+  );
+}
+
+export function deactivate() {
+  client?.stop().catch(() => {});
+  registry?.dispose();
+}

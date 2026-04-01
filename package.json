@@ -1,0 +1,104 @@
+{
+  "name": "agent-handoff",
+  "displayName": "Agent Handoff — Slack Bridge",
+  "description": "Bridge Slack messages to VS Code terminals for multi-agent communication",
+  "version": "0.2.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Slack Bridge",
+      "properties": {
+        "slackBridge.appToken": {
+          "type": "string",
+          "default": "",
+          "description": "Slack App-Level Token (xapp-...) for Socket Mode",
+          "order": 1
+        },
+        "slackBridge.botToken": {
+          "type": "string",
+          "default": "",
+          "description": "Slack Bot Token (xoxb-...)",
+          "order": 2
+        },
+        "slackBridge.routingMode": {
+          "type": "string",
+          "enum": [
+            "broadcast",
+            "targeted"
+          ],
+          "default": "broadcast",
+          "markdownDescription": "**broadcast**: all terminals registered for a channel receive every message.\n\n**targeted**: only the `@mentioned` terminal receives the message.",
+          "order": 3
+        },
+        "slackBridge.messageFormat": {
+          "type": "string",
+          "default": "[Slack:#${channel} from ${author}] ${message}",
+          "description": "Format for injected messages. Placeholders: ${channel}, ${author}, ${message}",
+          "order": 4
+        },
+        "slackBridge.ignoreBotMessages": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ignore messages from bots to prevent feedback loops",
+          "order": 5
+        },
+        "slackBridge.sessionsDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Directory for session registration files. Defaults to `~/.config/slack-bridge/sessions`.",
+          "order": 6
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "slackBridge.reconnect",
+        "title": "Slack Bridge: Reconnect"
+      },
+      {
+        "command": "slackBridge.status",
+        "title": "Slack Bridge: Show Status"
+      },
+      {
+        "command": "slackBridge.join",
+        "title": "Slack Bridge: Join Channel"
+      },
+      {
+        "command": "slackBridge.leave",
+        "title": "Slack Bridge: Leave Channel"
+      },
+      {
+        "command": "slackBridge.setup",
+        "title": "Slack Bridge: Setup Agent Protocol"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap && esbuild src/daemon.ts --bundle --outfile=dist/daemon.js --format=cjs --platform=node --sourcemap",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "@slack/socket-mode": "^2.0.1",
+    "@slack/web-api": "^7.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.27.4",
+    "typescript": "^5.3.0"
+  }
+}
