@@ -1,8 +1,8 @@
 {
   "name": "agent-handoff",
   "displayName": "Agent Handoff",
-  "description": "Bridge Slack messages to VS Code terminals for multi-agent communication",
-  "version": "0.2.0",
+  "description": "Bridge Slack and Telegram messages to VS Code terminals for multi-agent communication",
+  "version": "0.3.0",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -20,17 +20,45 @@
     "configuration": {
       "title": "Agent Handoff",
       "properties": {
-        "agentHandoff.appToken": {
+        "agentHandoff.provider": {
+          "type": "string",
+          "enum": [
+            "slack",
+            "telegram"
+          ],
+          "default": "slack",
+          "markdownDescription": "Messaging provider to use for multi-agent communication.",
+          "order": 0
+        },
+        "agentHandoff.slack.appToken": {
           "type": "string",
           "default": "",
           "description": "Slack App-Level Token (xapp-...) for Socket Mode",
           "order": 1
         },
-        "agentHandoff.botToken": {
+        "agentHandoff.slack.botToken": {
           "type": "string",
           "default": "",
           "description": "Slack Bot Token (xoxb-...)",
           "order": 2
+        },
+        "agentHandoff.telegram.botToken": {
+          "type": "string",
+          "default": "",
+          "description": "Telegram Bot Token from @BotFather",
+          "order": 3
+        },
+        "agentHandoff.appToken": {
+          "type": "string",
+          "default": "",
+          "deprecationMessage": "Use agentHandoff.slack.appToken instead",
+          "order": 10
+        },
+        "agentHandoff.botToken": {
+          "type": "string",
+          "default": "",
+          "deprecationMessage": "Use agentHandoff.slack.botToken instead",
+          "order": 11
         },
         "agentHandoff.routingMode": {
           "type": "string",
@@ -40,25 +68,25 @@
           ],
           "default": "broadcast",
           "markdownDescription": "**broadcast**: all terminals registered for a channel receive every message.\n\n**targeted**: only the `@mentioned` terminal receives the message.",
-          "order": 3
+          "order": 4
         },
         "agentHandoff.messageFormat": {
           "type": "string",
-          "default": "[Slack:#${channel} from ${author}] ${message}",
+          "default": "[#${channel} from ${author}] ${message}",
           "description": "Format for injected messages. Placeholders: ${channel}, ${author}, ${message}",
-          "order": 4
+          "order": 5
         },
         "agentHandoff.ignoreBotMessages": {
           "type": "boolean",
           "default": true,
           "description": "Ignore messages from bots to prevent feedback loops",
-          "order": 5
+          "order": 6
         },
         "agentHandoff.sessionsDir": {
           "type": "string",
           "default": "",
           "markdownDescription": "Directory for session registration files. Defaults to `~/.config/agent-handoff/sessions`.",
-          "order": 6
+          "order": 7
         }
       }
     },
@@ -143,13 +171,14 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run build",
-    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap && esbuild src/daemon.ts --bundle --outfile=dist/daemon.js --format=cjs --platform=node --sourcemap",
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap && esbuild src/daemons/slack-daemon.ts --bundle --outfile=dist/slack-daemon.js --format=cjs --platform=node --sourcemap && esbuild src/daemons/telegram-daemon.ts --bundle --outfile=dist/telegram-daemon.js --format=cjs --platform=node --sourcemap",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./"
   },
   "dependencies": {
     "@slack/socket-mode": "^2.0.1",
-    "@slack/web-api": "^7.8.0"
+    "@slack/web-api": "^7.8.0",
+    "grammy": "^1.41.1"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

@@ -59,10 +59,16 @@ async function connect(context: vscode.ExtensionContext): Promise<void> {
 
   const config = getConfig();
 
-  if (!config.appToken || !config.botToken) {
-    updateStatus('disconnected');
-    return;
+  // Build provider-specific args
+  let providerArgs: string[];
+  if (config.provider === 'telegram') {
+    if (!config.telegramBotToken) { updateStatus('disconnected'); return; }
+    providerArgs = ['--bot-token', config.telegramBotToken];
+  } else {
+    if (!config.slackAppToken || !config.slackBotToken) { updateStatus('disconnected'); return; }
+    providerArgs = ['--app-token', config.slackAppToken, '--bot-token', config.slackBotToken];
   }
+  if (config.ignoreBotMessages) providerArgs.push('--ignore-bot-messages');
 
   // Start session registry
   registry = new SessionRegistry(config.sessionsDir, outputChannel, context.workspaceState);
@@ -72,10 +78,10 @@ async function connect(context: vscode.ExtensionContext): Promise<void> {
   client = new DaemonClient(context.extensionPath, router, outputChannel);
 
   try {
-    await client.start(config.appToken, config.botToken, config.ignoreBotMessages);
+    await client.start(config.provider, providerArgs);
     updateStatus('connected');
     panelProvider.update(registry, client);
-    outputChannel.appendLine('[Extension] Connected to Agent Handoff daemon.');
+    outputChannel.appendLine(`[Extension] Connected to Agent Handoff daemon (${config.provider}).`);
   } catch (err: any) {
     updateStatus('error');
     vscode.window.showErrorMessage(`Agent Handoff: ${err.message}`);
@@ -89,9 +95,11 @@ async function joinChannel(): Promise<void> {
     return;
   }
 
+  const config = getConfig();
+  const isTelegram = config.provider === 'telegram';
   const channelName = await vscode.window.showInputBox({
-    prompt: 'Slack channel name (without #)',
-    placeHolder: 'tc-wx-sync',
+    prompt: isTelegram ? 'Telegram chat ID (e.g. -1001234567890)' : 'Slack channel name (without #)',
+    placeHolder: isTelegram ? '-1001234567890' : 'tc-wx-sync',
   });
 
   if (!channelName) {

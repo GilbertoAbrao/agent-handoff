@@ -76,9 +76,10 @@ export class PanelProvider implements vscode.TreeDataProvider<PanelItem> {
 
     // Connection status
     const connected = this.client?.connected ?? false;
+    const provider = this.client?.activeProvider ?? 'slack';
     items.push(new StatusItem(
       'Daemon',
-      connected ? 'Connected' : 'Disconnected',
+      connected ? `Connected (${provider})` : 'Disconnected',
       connected ? 'plug' : 'debug-disconnect',
     ));
 

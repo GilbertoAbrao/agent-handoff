@@ -5,6 +5,7 @@ import * as os from 'os';
 import { spawn } from 'child_process';
 import WebSocket from 'ws';
 import { TerminalRouter } from './terminal-router';
+import { Provider } from './config';
 
 const PORT_FILE = path.join(os.homedir(), '.config', 'agent-handoff', 'daemon.port');
 
@@ -21,9 +22,8 @@ export class DaemonClient {
   private maxRetries = 10;
   private _connected = false;
   private stopping = false;
-  private appToken = '';
-  private botToken = '';
-  private ignoreBotMessages = true;
+  private provider: Provider = 'slack';
+  private providerArgs: string[] = [];
 
   constructor(
     private extensionPath: string,
@@ -35,10 +35,13 @@ export class DaemonClient {
     return this._connected;
   }
 
-  async start(appToken: string, botToken: string, ignoreBotMessages: boolean): Promise<void> {
-    this.appToken = appToken;
-    this.botToken = botToken;
-    this.ignoreBotMessages = ignoreBotMessages;
+  get activeProvider(): Provider {
+    return this.provider;
+  }
+
+  async start(provider: Provider, providerArgs: string[]): Promise<void> {
+    this.provider = provider;
+    this.providerArgs = providerArgs;
     this.stopping = false;
     this.retries = 0;
 
@@ -85,32 +88,20 @@ export class DaemonClient {
   }
 
   private async ensureDaemon(): Promise<number> {
-    // Check if daemon is already running
     const info = this.readPortFile();
     if (info && this.isDaemonAlive(info.pid)) {
       this.outputChannel.appendLine(`[Daemon] Found running daemon: PID ${info.pid}, port ${info.port}`);
       return info.port;
     }
 
-    // Spawn daemon
-    this.outputChannel.appendLine('[Daemon] Spawning new daemon...');
-    const daemonScript = path.join(this.extensionPath, 'dist', 'daemon.js');
-    const args = [
-      daemonScript,
-      '--app-token', this.appToken,
-      '--bot-token', this.botToken,
-    ];
-    if (this.ignoreBotMessages) {
-      args.push('--ignore-bot-messages');
-    }
-
-    const child = spawn(process.execPath, args, {
+    this.outputChannel.appendLine(`[Daemon] Spawning ${this.provider} daemon...`);
+    const daemonScript = path.join(this.extensionPath, 'dist', `${this.provider}-daemon.js`);
+    const child = spawn(process.execPath, [daemonScript, ...this.providerArgs], {
       detached: true,
       stdio: 'ignore',
     });
     child.unref();
 
-    // Wait for port file
     const port = await this.waitForPortFile(5000);
     if (!port) {
       throw new Error('Daemon failed to start (no port file after 5s)');
@@ -136,6 +127,7 @@ export class DaemonClient {
     if (this.stopping) return;
 
     this.ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    const providerLabel = this.provider.charAt(0).toUpperCase() + this.provider.slice(1);
 
     this.ws.on('open', () => {
       this._connected = true;
@@ -146,10 +138,10 @@ export class DaemonClient {
     this.ws.on('message', (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
-        if (msg.type === 'slack_message') {
-          this.outputChannel.appendLine(`[Slack] ${msg.author}: "${msg.text}" -> #${msg.channel}${msg.skipSender ? ` (skip:${msg.skipSender.substring(0, 8)})` : ''}`);
+        if (msg.type === 'message') {
+          this.outputChannel.appendLine(`[${providerLabel}] ${msg.author}: "${msg.text}" -> #${msg.channel}${msg.skipSender ? ` (skip:${msg.skipSender.substring(0, 8)})` : ''}`);
           this.router.route(msg.channel, msg.author, msg.text, msg.skipSender);
-        } else if (msg.type === 'slack_reaction') {
+        } else if (msg.type === 'reaction') {
           const reactionText = `:${msg.emoji}: by ${msg.reactor}${msg.preview ? ` on "${msg.preview}"` : ''}`;
           this.outputChannel.appendLine(`[Reaction] ${reactionText} -> #${msg.channel}`);
           this.router.route(msg.channel, msg.reactor, `[reaction :${msg.emoji}:]${msg.preview ? ` on: "${msg.preview}"` : ''}`);
@@ -165,9 +157,7 @@ export class DaemonClient {
       }
     });
 
-    this.ws.on('error', () => {
-      // close event will fire after this
-    });
+    this.ws.on('error', () => {});
   }
 
   private scheduleReconnect(): void {
