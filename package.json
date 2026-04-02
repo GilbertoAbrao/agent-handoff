@@ -129,6 +129,15 @@
       {
         "command": "agentHandoff.resendContext",
         "title": "Agent Handoff: Resend Context"
+      },
+      {
+        "command": "agentHandoff.editContext",
+        "title": "Agent Handoff: Edit Context Prompt",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "agentHandoff.toggleCodexMode",
+        "title": "Agent Handoff: Toggle Codex Mode"
       }
     ]
   },

@@ -202,6 +202,8 @@ socketClient.on('slack_event', async ({ body, ack }: any) => {
   const event = body?.event;
   if (!event) return;
 
+  log(`Event type: ${event.type}`);
+
   // Handle reactions
   if (event.type === 'reaction_added') {
     const channel = await resolveChannelName(event.item?.channel);
@@ -239,6 +241,30 @@ socketClient.on('slack_event', async ({ body, ack }: any) => {
 
   // Handle messages
   if (event.type !== 'message') return;
+
+  // Handle message edits
+  if (event.subtype === 'message_changed') {
+    const edited = event.message;
+    if (!edited) return;
+    // Skip bot edits
+    if (edited.bot_id) return;
+
+    const channel = await resolveChannelName(event.channel);
+    if (!channel) return;
+
+    const editedText = buildMessageText(edited);
+    const author = await resolveUserName(edited.user);
+    log(`Edited message: "${editedText.substring(0, 50)}" -> #${channel}`);
+
+    broadcast({
+      type: 'slack_message',
+      channel,
+      author,
+      text: `[edited] ${editedText}`,
+    });
+    return;
+  }
+
   // Allow file_share (images/files) but skip other subtypes (channel_join, bot_message, etc.)
   if (event.subtype && event.subtype !== 'file_share') return;
 

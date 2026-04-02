@@ -7,6 +7,7 @@ interface Registration {
   channelName: string;
   terminal: vscode.Terminal;
   senderId: string;
+  bracketedPaste: boolean;
 }
 
 export class SessionRegistry {
@@ -64,7 +65,7 @@ export class SessionRegistry {
     const terminal = terminals[0];
     for (const channelName of channels) {
       const senderId = crypto.randomUUID();
-      this.registrations.push({ channelName, terminal, senderId });
+      this.registrations.push({ channelName, terminal, senderId, bracketedPaste: false });
       this.outputChannel.appendLine(
         `[Registry] Auto-restored: "${terminal.name}" -> #${channelName} (sender: ${senderId.substring(0, 8)})`,
       );
@@ -109,7 +110,7 @@ export class SessionRegistry {
     );
     if (!existing) {
       const senderId = crypto.randomUUID();
-      this.registrations.push({ channelName, terminal, senderId });
+      this.registrations.push({ channelName, terminal, senderId, bracketedPaste: false });
       this.outputChannel.appendLine(
         `[Registry] Terminal "${terminal.name}" registered for #${channelName} (sender: ${senderId.substring(0, 8)})`,
       );
@@ -124,7 +125,7 @@ export class SessionRegistry {
     if (this.registrations.length === 0) {
       for (const channelName of channels) {
         const senderId = crypto.randomUUID();
-        this.registrations.push({ channelName, terminal, senderId });
+        this.registrations.push({ channelName, terminal, senderId, bracketedPaste: false });
         this.outputChannel.appendLine(
           `[Registry] Auto-registered new terminal: "${terminal.name}" -> #${channelName} (sender: ${senderId.substring(0, 8)})`,
         );
@@ -166,6 +167,17 @@ export class SessionRegistry {
 
   getSenderId(terminal: vscode.Terminal): string | undefined {
     return this.registrations.find(r => r.terminal === terminal)?.senderId;
+  }
+
+  usesBracketedPaste(terminal: vscode.Terminal): boolean {
+    return this.registrations.find(r => r.terminal === terminal)?.bracketedPaste ?? false;
+  }
+
+  toggleBracketedPaste(terminal: vscode.Terminal): boolean | undefined {
+    const reg = this.registrations.find(r => r.terminal === terminal);
+    if (!reg) return undefined;
+    reg.bracketedPaste = !reg.bracketedPaste;
+    return reg.bracketedPaste;
   }
 
   getChannelNames(): string[] {

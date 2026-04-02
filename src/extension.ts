@@ -4,7 +4,7 @@ import { DaemonClient } from './daemon-client';
 import { PanelProvider } from './panel-provider';
 import { checkProtocolOnStartup, installProtocol } from './protocol';
 import { SessionRegistry } from './session-registry';
-import { TerminalRouter } from './terminal-router';
+import { TerminalRouter, editContextPrompt } from './terminal-router';
 
 let client: DaemonClient | undefined;
 let registry: SessionRegistry | undefined;
@@ -28,6 +28,8 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('agentHandoff.leave', () => leaveChannel()),
     vscode.commands.registerCommand('agentHandoff.setup', () => installProtocol()),
     vscode.commands.registerCommand('agentHandoff.resendContext', () => resendContext()),
+    vscode.commands.registerCommand('agentHandoff.editContext', () => editContextPrompt()),
+    vscode.commands.registerCommand('agentHandoff.toggleCodexMode', () => toggleCodexMode()),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('agentHandoff')) {
         connect(context);
@@ -135,6 +137,23 @@ function resendContext(): void {
   }
   router.sendContext(terminal);
   vscode.window.showInformationMessage(`Agent Handoff: Context resent to "${terminal.name}".`);
+}
+
+function toggleCodexMode(): void {
+  const terminal = vscode.window.activeTerminal;
+  if (!terminal || !registry) {
+    vscode.window.showWarningMessage('Agent Handoff: No active registered terminal.');
+    return;
+  }
+  const enabled = registry.toggleBracketedPaste(terminal);
+  if (enabled === undefined) {
+    vscode.window.showWarningMessage('Agent Handoff: Terminal not registered.');
+    return;
+  }
+  panelProvider.refresh();
+  vscode.window.showInformationMessage(
+    `Agent Handoff: Codex mode ${enabled ? 'ON' : 'OFF'} for "${terminal.name}"`,
+  );
 }
 
 function updateStatus(state: 'connected' | 'disconnected' | 'error'): void {

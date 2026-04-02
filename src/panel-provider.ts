@@ -23,10 +23,10 @@ class ChannelItem extends vscode.TreeItem {
 }
 
 class SessionItem extends vscode.TreeItem {
-  constructor(terminalName: string, channelName: string) {
+  constructor(terminalName: string, channelName: string, codexMode: boolean) {
     super(terminalName, vscode.TreeItemCollapsibleState.None);
-    this.description = `-> #${channelName}`;
-    this.iconPath = new vscode.ThemeIcon('terminal');
+    this.description = codexMode ? `-> #${channelName} [codex]` : `-> #${channelName}`;
+    this.iconPath = new vscode.ThemeIcon(codexMode ? 'zap' : 'terminal');
     this.contextValue = 'session';
   }
 }
@@ -97,12 +97,18 @@ export class PanelProvider implements vscode.TreeDataProvider<PanelItem> {
     items.push(new ActionItem('Join Channel...', 'agentHandoff.join', 'add'));
     items.push(new ActionItem('Setup Protocol', 'agentHandoff.setup', 'gear'));
     items.push(new ActionItem('Resend Context', 'agentHandoff.resendContext', 'refresh'));
+    items.push(new ActionItem('Edit Context Prompt', 'agentHandoff.editContext', 'edit'));
+    items.push(new ActionItem('Toggle Codex Mode', 'agentHandoff.toggleCodexMode', 'zap'));
 
     return items;
   }
 
   private getSessionsForChannel(channelName: string): PanelItem[] {
     const terminals = this.registry?.getTerminals(channelName) ?? [];
-    return terminals.map(t => new SessionItem(t.name, channelName));
+    return terminals.map(t => new SessionItem(
+      t.name,
+      channelName,
+      this.registry?.usesBracketedPaste(t) ?? false,
+    ));
   }
 }
