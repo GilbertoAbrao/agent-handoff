@@ -149,6 +149,10 @@ export class DaemonClient {
         if (msg.type === 'slack_message') {
           this.outputChannel.appendLine(`[Slack] ${msg.author}: "${msg.text}" -> #${msg.channel}${msg.skipSender ? ` (skip:${msg.skipSender.substring(0, 8)})` : ''}`);
           this.router.route(msg.channel, msg.author, msg.text, msg.skipSender);
+        } else if (msg.type === 'slack_reaction') {
+          const reactionText = `:${msg.emoji}: by ${msg.reactor}${msg.preview ? ` on "${msg.preview}"` : ''}`;
+          this.outputChannel.appendLine(`[Reaction] ${reactionText} -> #${msg.channel}`);
+          this.router.route(msg.channel, msg.reactor, `[reaction :${msg.emoji}:]${msg.preview ? ` on: "${msg.preview}"` : ''}`);
         }
       } catch {}
     });

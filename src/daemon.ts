@@ -154,34 +154,103 @@ async function resolveUserName(userId: string): Promise<string> {
 // Maps message ts -> sender ID
 const sentMessages = new Map<string, string>();
 
-// Handle Slack events
+// Extract quoted text from Slack rich_text blocks
+function extractQuotedText(blocks: any[]): string {
+  if (!blocks || !Array.isArray(blocks)) return '';
+  const quotes: string[] = [];
+  for (const block of blocks) {
+    if (block.type !== 'rich_text') continue;
+    for (const element of (block.elements ?? [])) {
+      if (element.type === 'rich_text_quote') {
+        const quoteText = (element.elements ?? [])
+          .map((e: any) => e.text || '')
+          .join('');
+        if (quoteText) quotes.push(quoteText);
+      }
+    }
+  }
+  return quotes.length > 0 ? quotes.map(q => `> ${q}`).join('\n') : '';
+}
+
+// Extract full message text including quoted blocks and file attachments
+function buildMessageText(event: any): string {
+  let text = event.text ?? '';
+
+  // Add quoted text from rich_text blocks (message citations)
+  const quoted = extractQuotedText(event.blocks);
+  if (quoted && !text.includes(quoted.replace(/^> /gm, ''))) {
+    text = quoted + '\n' + text;
+  }
+
+  // Add file URLs
+  if (event.files && Array.isArray(event.files)) {
+    const fileUrls = event.files
+      .map((f: any) => `[${f.mimetype || 'file'}] ${f.url_private || f.permalink || ''}`)
+      .filter((s: string) => s.includes('http'));
+    if (fileUrls.length > 0) {
+      text = (text ? text + '\n' : '') + 'Attachments: ' + fileUrls.join(' | ');
+    }
+  }
+
+  return text;
+}
+
+// Handle Slack message events
 socketClient.on('slack_event', async ({ body, ack }: any) => {
   if (ack) await ack();
 
   const event = body?.event;
-  if (!event || event.type !== 'message') return;
+  if (!event) return;
+
+  // Handle reactions
+  if (event.type === 'reaction_added') {
+    const channel = await resolveChannelName(event.item?.channel);
+    if (!channel) return;
+
+    const reactor = await resolveUserName(event.user);
+    const emoji = event.reaction ?? '?';
+
+    // Try to get a preview of the reacted message
+    let preview = '';
+    try {
+      const result = await webClient.conversations.history({
+        channel: event.item.channel,
+        latest: event.item.ts,
+        inclusive: true,
+        limit: 1,
+      });
+      const msg = result.messages?.[0];
+      if (msg) {
+        preview = (msg.text ?? '').substring(0, 60);
+        if ((msg.text ?? '').length > 60) preview += '...';
+      }
+    } catch { /* ignore */ }
+
+    log(`Reaction :${emoji}: by ${reactor} -> #${channel}`);
+    broadcast({
+      type: 'slack_reaction',
+      channel,
+      emoji,
+      reactor,
+      preview,
+    });
+    return;
+  }
+
+  // Handle messages
+  if (event.type !== 'message') return;
   // Allow file_share (images/files) but skip other subtypes (channel_join, bot_message, etc.)
   if (event.subtype && event.subtype !== 'file_share') return;
 
   const channel = await resolveChannelName(event.channel);
   if (!channel) return;
 
-  // Extract file URLs from attachments (images, documents, etc.)
-  let messageText = event.text ?? '';
-  if (event.files && Array.isArray(event.files)) {
-    const fileUrls = event.files
-      .map((f: any) => `[${f.mimetype || 'file'}] ${f.url_private || f.permalink || ''}`)
-      .filter((s: string) => s.includes('http'));
-    if (fileUrls.length > 0) {
-      messageText = (messageText ? messageText + '\n' : '') + 'Attachments: ' + fileUrls.join(' | ');
-    }
-  }
+  const messageText = buildMessageText(event);
 
   // Check if this is a message we sent via /send
   const skipSender = sentMessages.get(event.ts);
   if (skipSender) {
     sentMessages.delete(event.ts);
-    // It's from one of our agents — broadcast to others, skip sender
     const author = event.bot_id ? 'agent' : await resolveUserName(event.user);
     log(`Agent message (sender=${skipSender.substring(0, 8)}): "${messageText.substring(0, 50)}" -> #${channel}`);
     broadcast({
@@ -195,7 +264,7 @@ socketClient.on('slack_event', async ({ body, ack }: any) => {
   }
 
   // External message (human or unknown bot)
-  if (event.bot_id) return; // skip other bots
+  if (event.bot_id) return;
 
   const author = await resolveUserName(event.user);
   log(`Human message: "${messageText.substring(0, 50)}" -> #${channel}`);
