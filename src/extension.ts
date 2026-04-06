@@ -106,18 +106,28 @@ async function joinChannel(): Promise<void> {
     return;
   }
 
+  const agentName = await vscode.window.showInputBox({
+    prompt: 'Agent name (how this agent identifies itself in the channel)',
+    placeHolder: 'e.g. wxcode-codex, my-agent',
+    value: terminal.name,
+  });
+
+  if (!agentName) {
+    return;
+  }
+
   if (!registry) {
     vscode.window.showErrorMessage('Agent Handoff: Not connected. Configure tokens first.');
     return;
   }
 
-  await registry.register(channelName, terminal);
+  await registry.register(channelName, terminal, agentName);
   if (router) {
     router.sendContext(terminal);
   }
   panelProvider.refresh();
   vscode.window.showInformationMessage(
-    `Agent Handoff: Terminal "${terminal.name}" joined #${channelName}`,
+    `Agent Handoff: Terminal "${terminal.name}" joined #${channelName} as "${agentName}"`,
   );
 }
 
@@ -133,18 +143,31 @@ async function leaveChannel(): Promise<void> {
   }
 }
 
-function resendContext(): void {
+async function resendContext(): Promise<void> {
   const terminal = vscode.window.activeTerminal;
   if (!terminal) {
     vscode.window.showWarningMessage('Agent Handoff: No active terminal.');
     return;
   }
-  if (!router) {
+  if (!router || !registry) {
     vscode.window.showErrorMessage('Agent Handoff: Not connected.');
     return;
   }
+
+  const currentName = registry.getAgentName(terminal);
+  const agentName = await vscode.window.showInputBox({
+    prompt: 'Agent name (how this agent identifies itself in the channel)',
+    placeHolder: 'e.g. wxcode-codex, my-agent',
+    value: currentName ?? terminal.name,
+  });
+
+  if (!agentName) {
+    return;
+  }
+
+  registry.setAgentName(terminal, agentName);
   router.sendContext(terminal);
-  vscode.window.showInformationMessage(`Agent Handoff: Context resent to "${terminal.name}".`);
+  vscode.window.showInformationMessage(`Agent Handoff: Context resent to "${terminal.name}" as "${agentName}".`);
 }
 
 function toggleCodexMode(): void {

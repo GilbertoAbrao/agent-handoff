@@ -8,6 +8,7 @@ interface Registration {
   terminal: vscode.Terminal;
   senderId: string;
   bracketedPaste: boolean;
+  agentName?: string;
 }
 
 export class SessionRegistry {
@@ -104,15 +105,15 @@ export class SessionRegistry {
     }
   }
 
-  async register(channelName: string, terminal: vscode.Terminal): Promise<void> {
+  async register(channelName: string, terminal: vscode.Terminal, agentName?: string): Promise<void> {
     const existing = this.registrations.find(
       r => r.terminal === terminal && r.channelName === channelName,
     );
     if (!existing) {
       const senderId = crypto.randomUUID();
-      this.registrations.push({ channelName, terminal, senderId, bracketedPaste: false });
+      this.registrations.push({ channelName, terminal, senderId, bracketedPaste: false, agentName });
       this.outputChannel.appendLine(
-        `[Registry] Terminal "${terminal.name}" registered for #${channelName} (sender: ${senderId.substring(0, 8)})`,
+        `[Registry] Terminal "${terminal.name}" registered for #${channelName} (sender: ${senderId.substring(0, 8)}, agent: ${agentName ?? 'unnamed'})`,
       );
       this.persistChannels();
     }
@@ -167,6 +168,19 @@ export class SessionRegistry {
 
   getSenderId(terminal: vscode.Terminal): string | undefined {
     return this.registrations.find(r => r.terminal === terminal)?.senderId;
+  }
+
+  getChannelName(terminal: vscode.Terminal): string | undefined {
+    return this.registrations.find(r => r.terminal === terminal)?.channelName;
+  }
+
+  getAgentName(terminal: vscode.Terminal): string | undefined {
+    return this.registrations.find(r => r.terminal === terminal)?.agentName;
+  }
+
+  setAgentName(terminal: vscode.Terminal, agentName: string): void {
+    const reg = this.registrations.find(r => r.terminal === terminal);
+    if (reg) reg.agentName = agentName;
   }
 
   usesBracketedPaste(terminal: vscode.Terminal): boolean {

@@ -7,13 +7,13 @@ import { SessionRegistry } from './session-registry';
 const CONTEXT_DIR = path.join(os.homedir(), '.config', 'agent-handoff');
 const CONTEXT_FILE = path.join(CONTEXT_DIR, 'context-prompt.txt');
 
-const DEFAULT_CONTEXT = `[System: You are receiving messages from Slack via the Agent Handoff extension. You MUST respond back to Slack using this curl command. Replace CHANNEL_NAME with the channel shown below (without #) and YOUR_RESPONSE with your reply:
-curl -s -X POST "http://127.0.0.1:$(python3 -c "import json; print(json.load(open('$HOME/.config/agent-handoff/daemon.port'))['httpPort'])")/send" -H "Content-Type: application/json" -d '{"channel": "CHANNEL_NAME", "text": "YOUR_RESPONSE", "sender": "{{SENDER_ID}}"}'
+const DEFAULT_CONTEXT = `[System: You are receiving messages from Slack via the Agent Handoff extension. Your agent name is "{{AGENT_NAME}}". You are connected to channel #{{CHANNEL_NAME}}. You MUST respond back to Slack using this curl command. Replace YOUR_RESPONSE with your reply:
+curl -s -X POST "http://127.0.0.1:$(python3 -c "import json; print(json.load(open('$HOME/.config/agent-handoff/daemon.port'))['httpPort'])")/send" -H "Content-Type: application/json" -d '{"channel": "{{CHANNEL_NAME}}", "text": "YOUR_RESPONSE", "sender": "{{SENDER_ID}}"}'
 Rules:
 1. Always include the "sender" field exactly as shown.
 2. Do NOT use the Slack MCP tool — always use the HTTP endpoint above.
 3. Do NOT respond only in the terminal — always post back to Slack.
-4. Start your message with your name in bold using Slack formatting: *your-name*: (e.g. "*wxcode-codex*: message here").
+4. Start your message with your name in bold using Slack formatting: *{{AGENT_NAME}}*: followed by your message.
 5. CRITICAL — Only respond when you have NEW, SUBSTANTIVE information to contribute. Do NOT respond just to confirm, validate, agree, acknowledge, or say "makes sense". Do NOT respond if another agent already handled it. Do NOT say "this is not my area" or "I'll let the other handle it". If you have nothing new to add, simply stay silent.
 6. To mention another participant, use @Name as it appears in the "from" field.]`;
 
@@ -25,9 +25,12 @@ function loadContextPrompt(): string {
   }
 }
 
-function buildContextPrompt(senderId: string): string {
+function buildContextPrompt(senderId: string, agentName?: string, channelName?: string): string {
   const template = loadContextPrompt();
-  return template.replace(/\{\{SENDER_ID\}\}/g, senderId);
+  return template
+    .replace(/\{\{SENDER_ID\}\}/g, senderId)
+    .replace(/\{\{AGENT_NAME\}\}/g, agentName ?? 'agent')
+    .replace(/\{\{CHANNEL_NAME\}\}/g, channelName ?? 'CHANNEL_NAME');
 }
 
 export async function editContextPrompt(): Promise<void> {
@@ -82,7 +85,9 @@ export class TerminalRouter {
   sendContext(terminal: vscode.Terminal): void {
     const senderId = this.registry.getSenderId(terminal);
     if (!senderId) return;
-    const prompt = buildContextPrompt(senderId);
+    const agentName = this.registry.getAgentName(terminal);
+    const channelName = this.registry.getChannelName(terminal);
+    const prompt = buildContextPrompt(senderId, agentName, channelName);
     this.sendToTerminal(terminal, prompt);
     this.contextSent.add(terminal);
   }
@@ -92,7 +97,9 @@ export class TerminalRouter {
     if (!this.contextSent.has(terminal)) {
       const senderId = this.registry.getSenderId(terminal);
       if (senderId) {
-        payload = buildContextPrompt(senderId) + '\n\n' + text;
+        const agentName = this.registry.getAgentName(terminal);
+        const channelName = this.registry.getChannelName(terminal);
+        payload = buildContextPrompt(senderId, agentName, channelName) + '\n\n' + text;
       }
       this.contextSent.add(terminal);
     }

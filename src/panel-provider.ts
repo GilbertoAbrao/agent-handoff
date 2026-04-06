@@ -23,8 +23,9 @@ class ChannelItem extends vscode.TreeItem {
 }
 
 class SessionItem extends vscode.TreeItem {
-  constructor(terminalName: string, channelName: string, codexMode: boolean) {
-    super(terminalName, vscode.TreeItemCollapsibleState.None);
+  constructor(terminalName: string, channelName: string, codexMode: boolean, agentName?: string) {
+    const label = agentName ? `${agentName} (${terminalName})` : terminalName;
+    super(label, vscode.TreeItemCollapsibleState.None);
     this.description = codexMode ? `-> #${channelName} [codex]` : `-> #${channelName}`;
     this.iconPath = new vscode.ThemeIcon(codexMode ? 'zap' : 'terminal');
     this.contextValue = 'session';
@@ -110,6 +111,7 @@ export class PanelProvider implements vscode.TreeDataProvider<PanelItem> {
       t.name,
       channelName,
       this.registry?.usesBracketedPaste(t) ?? false,
+      this.registry?.getAgentName(t),
     ));
   }
 }
