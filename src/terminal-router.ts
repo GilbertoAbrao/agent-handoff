@@ -71,7 +71,7 @@ export class TerminalRouter {
         this.injectMessage(terminal, formatted);
       }
     } else {
-      const match = message.match(/@(\w+)/);
+      const match = message.match(/@([\w-]+)/);
       if (match) {
         const targetName = match[1];
         const target = terminals.find(t => t.name === targetName);
